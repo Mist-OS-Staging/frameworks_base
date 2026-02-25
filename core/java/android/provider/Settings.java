@@ -7832,6 +7832,30 @@ public final class Settings {
         public static final String QS_TILE_HAPTIC = "qs_tile_haptic";
 
         /**
+         * Whether QS tiles use the gradient
+         * @hide
+         */
+        public static final String QS_TILE_GRADIENT = "qs_tile_gradient";
+
+        /**
+         * Gradient color mode
+         * @hide
+         */
+        public static final String CUSTOM_GRADIENT_COLOR_MODE = "custom_gradient_color_mode";
+
+        /**
+         * Gradient start color
+         * @hide
+         */
+        public static final String CUSTOM_GRADIENT_START_COLOR = "custom_gradient_start_color";
+
+        /**
+         * Gradient end color
+         * @hide
+         */
+        public static final String CUSTOM_GRADIENT_END_COLOR = "custom_gradient_end_color";
+
+        /**
          * QS panel style: 0 for the default style, 1 for the classic style and 2 for the ColorOS style
          * @hide
          */
