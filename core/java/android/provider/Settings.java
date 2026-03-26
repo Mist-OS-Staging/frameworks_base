@@ -7832,6 +7832,24 @@ public final class Settings {
         public static final String QS_TILE_HAPTIC = "qs_tile_haptic";
 
         /**
+         * QS panel style: 0 for the default style, 1 for the classic style and 2 for the ColorOS style
+         * @hide
+         */
+        public static final String QS_PANEL_STYLE = "qs_panel_style";
+
+        /**
+         * Whether to hide the label under tiles in the classic QS panel style
+         * @hide
+         */
+        public static final String QS_TILE_LABEL_HIDE = "qs_tile_label_hide";
+
+        /**
+         * Tile icon shape for the classic QS panel style
+         * @hide
+         */
+        public static final String QS_TILE_ICON_SHAPE = "qs_tile_icon_shape";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
