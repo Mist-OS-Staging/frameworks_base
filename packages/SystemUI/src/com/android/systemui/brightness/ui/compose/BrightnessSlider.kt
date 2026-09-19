@@ -30,6 +30,8 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
@@ -37,6 +39,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -66,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -111,6 +115,7 @@ import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.common.shared.colors.SystemUISliderColors
 import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
@@ -250,38 +255,48 @@ fun BrightnessSlider(
         }
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-    ) {
-        Slider(
+    if (LocalNothingQsStyle.current) {
+        NothingBrightnessSlider(
             value = animatedValue,
             valueRange = floatValueRange,
             enabled = enabled,
-            colors = colors,
+            autoMode = autoMode,
+            hasAutoBrightness = hasAutoBrightness,
+            overriddenByAppState = overriddenByAppState,
+            contentDescription = contentDescription,
             onValueChange = {
-                if (enabled) {
-                    if (!overriddenByAppState) {
-                        hapticsViewModel?.onValueChange(it)
-                        value = it.toInt()
-                        onDrag(value)
-                    }
+                if (enabled && !overriddenByAppState) {
+                    hapticsViewModel?.onValueChange(it)
+                    value = it.toInt()
+                    onDrag(value)
                 }
             },
             onValueChangeFinished = {
-                if (enabled) {
-                    if (!overriddenByAppState) {
-                        hapticsViewModel?.onValueChangeEnded()
-                        onStop(value)
-                    }
+                if (enabled && !overriddenByAppState) {
+                    hapticsViewModel?.onValueChangeEnded()
+                    onStop(value)
                 }
             },
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .sysuiResTag("slider")
-                    .semantics(mergeDescendants = true) {
-                        this.text = AnnotatedString(contentDescription)
+            onIconClick = onIconClick,
+            modifier = modifier,
+        )
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier
+        ) {
+            Slider(
+                value = animatedValue,
+                valueRange = floatValueRange,
+                enabled = enabled,
+                colors = colors,
+                onValueChange = {
+                    if (enabled) {
+                        if (!overriddenByAppState) {
+                            hapticsViewModel?.onValueChange(it)
+                            value = it.toInt()
+                            onDrag(value)
+                        }
                     }
                 .sliderPercentage {
                     (value - valueRange.first).toFloat() / (valueRange.last - valueRange.first)
@@ -474,6 +489,101 @@ private fun drawAutoBrightnessButton(
             contentDescription = stringResource(R.string.accessibility_adaptive_brightness),
             tint = iconTint
         )
+    }
+}
+
+@Composable
+private fun NothingBrightnessSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    enabled: Boolean,
+    autoMode: Boolean,
+    hasAutoBrightness: Boolean,
+    overriddenByAppState: Boolean,
+    contentDescription: String,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    onIconClick: suspend () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val totalRange = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
+    val fraction = ((value - valueRange.start) / totalRange).coerceIn(0f, 1f)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF262626))
+            .semantics(mergeDescendants = true) {
+                this.text = AnnotatedString(contentDescription)
+            }
+            .pointerInput(enabled, overriddenByAppState, valueRange) {
+                if (!enabled || overriddenByAppState) return@pointerInput
+                detectTapGestures { offset ->
+                    val newFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                    val newValue = valueRange.start + newFraction * totalRange
+                    onValueChange(newValue)
+                    onValueChangeFinished()
+                }
+            }
+            .pointerInput(enabled, overriddenByAppState, valueRange) {
+                if (!enabled || overriddenByAppState) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val newFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                        val newValue = valueRange.start + newFraction * totalRange
+                        onValueChange(newValue)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val newFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                        val newValue = valueRange.start + newFraction * totalRange
+                        onValueChange(newValue)
+                    },
+                    onDragEnd = { onValueChangeFinished() },
+                    onDragCancel = { onValueChangeFinished() },
+                )
+            }
+    ) {
+        val totalWidth = maxWidth
+        val activeWidth = totalWidth * fraction
+
+        // Active progress fill
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .width(activeWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFFE2E2E2))
+            )
+        }
+
+        // Auto brightness icon inside on the left
+        val autoIcon =
+            if (autoMode) R.drawable.ic_qs_brightness_auto_on
+            else R.drawable.ic_qs_brightness_auto_off
+        val iconTint = if (fraction > 0.12f) Color(0xFF1E1E1E) else Color.White
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = { 14.dp.roundToPx() })
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(enabled = hasAutoBrightness) {
+                    coroutineScope.launch { onIconClick() }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(autoIcon),
+                contentDescription = stringResource(R.string.accessibility_adaptive_brightness),
+                tint = iconTint,
+                modifier = Modifier.size(24.dp)
+            )
+        }
     }
 }
 
