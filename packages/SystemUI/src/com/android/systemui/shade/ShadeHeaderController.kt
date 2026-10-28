@@ -83,6 +83,7 @@ import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewM
 import com.android.systemui.statusbar.pipeline.shared.ui.view.SystemStatusIconsLayoutHelper
 import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.statusbar.policy.ConfigurationController
+import com.android.systemui.tuner.TunerService
 import com.android.systemui.statusbar.policy.NextAlarmController
 import com.android.systemui.statusbar.policy.VariableDateView
 import com.android.systemui.statusbar.policy.VariableDateViewController
@@ -273,6 +274,9 @@ constructor(
         }
 
     private var singleCarrier = false
+
+    /** Whether the ColorOS QS panel style is on, which gives the expanded header one row. */
+    private var colorOSStyle = false
 
     private val demoModeReceiver =
         object : DemoMode {
@@ -547,7 +551,10 @@ constructor(
             .load(context, resources.getXml(R.xml.qqs_header))
         header
             .getConstraintSet(QS_HEADER_CONSTRAINT)
-            .load(context, resources.getXml(R.xml.qs_header))
+            .load(
+                context,
+                resources.getXml(if (colorOSStyle) R.xml.qs_header_coloros else R.xml.qs_header),
+            )
         header
             .getConstraintSet(LARGE_SCREEN_HEADER_CONSTRAINT)
             .load(context, resources.getXml(R.xml.large_screen_shade_header))
@@ -566,8 +573,14 @@ constructor(
 
     private fun updateCarrierGroupPadding() {
         clock.doOnLayout {
+            // The ColorOS header hides the clock in the expanded state, so the carrier name
+            // starts at the edge.
             val maxClockWidth =
-                (clock.width * resources.getFloat(R.dimen.qqs_expand_clock_scale)).toInt()
+                if (colorOSStyle) {
+                    0
+                } else {
+                    (clock.width * resources.getFloat(R.dimen.qqs_expand_clock_scale)).toInt()
+                }
             mShadeCarrierGroup.setPaddingRelative(maxClockWidth, 0, 0, 0)
         }
     }

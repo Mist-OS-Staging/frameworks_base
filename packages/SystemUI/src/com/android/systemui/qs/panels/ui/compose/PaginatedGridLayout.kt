@@ -17,11 +17,13 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import androidx.compose.foundation.layout.Arrangement.spacedBy
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
@@ -50,7 +52,9 @@ import com.android.systemui.qs.panels.dagger.PaginatedBaseLayoutType
 import com.android.systemui.qs.panels.ui.compose.Dimensions.FooterHeight
 import com.android.systemui.qs.panels.ui.compose.Dimensions.InterPageSpacing
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGridColumns
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGridRows
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGridFooterHeight
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSGridHeadroom
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSGridRows
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
 import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
 import com.android.systemui.qs.panels.ui.viewmodel.PaginatedGridViewModel
@@ -118,7 +122,12 @@ constructor(
                 } else {
                     0.dp
                 }
-            val contentPadding = PaddingValues(horizontal = contentPaddingValue)
+            val contentPadding =
+                PaddingValues(
+                    start = contentPaddingValue,
+                    end = contentPaddingValue,
+                    top = if (colorOSStyle) ColorOSGridHeadroom else 0.dp,
+                )
             val nestedScrollConnection =
                 remember(viewModel) {
                     object : NestedScrollConnection {
@@ -167,7 +176,7 @@ constructor(
 }
 
 private object Dimensions {
-    val FooterHeight = 48.dp
+    val FooterHeight = ColorOSGridFooterHeight
     val InterPageSpacing = 16.dp
 }
 
