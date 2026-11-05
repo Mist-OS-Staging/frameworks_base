@@ -22,6 +22,7 @@ import android.database.ContentObserver
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.MotionEvent
+import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -30,6 +31,8 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
@@ -71,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -89,6 +93,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -259,12 +264,15 @@ fun BrightnessSlider(
     }
 
     if (LocalNothingQsStyle.current) {
-        NothingBrightnessSlider(
+        NothingSlider(
             value = animatedValue,
             valueRange = floatValueRange,
             enabled = enabled,
-            autoMode = autoMode,
-            hasAutoBrightness = hasAutoBrightness,
+            iconRes =
+                if (autoMode) R.drawable.ic_qs_brightness_auto_on
+                else R.drawable.ic_qs_brightness_auto_off,
+            iconDescription = stringResource(R.string.accessibility_adaptive_brightness),
+            iconEnabled = hasAutoBrightness,
             overriddenByAppState = overriddenByAppState,
             contentDescription = contentDescription,
             onValueChange = {
@@ -281,6 +289,7 @@ fun BrightnessSlider(
                 }
             },
             onIconClick = onIconClick,
+            interactionSource = interactionSource,
             modifier = modifier,
         )
     } else {
@@ -496,17 +505,19 @@ private fun drawAutoBrightnessButton(
 }
 
 @Composable
-private fun NothingBrightnessSlider(
+private fun NothingSlider(
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     enabled: Boolean,
-    autoMode: Boolean,
-    hasAutoBrightness: Boolean,
+    @DrawableRes iconRes: Int,
+    iconDescription: String?,
+    iconEnabled: Boolean,
     overriddenByAppState: Boolean,
     contentDescription: String,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
     onIconClick: suspend () -> Unit,
+    interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -514,6 +525,9 @@ private fun NothingBrightnessSlider(
     val fraction = ((value - valueRange.start) / totalRange).coerceIn(0f, 1f)
 
     val maxContentWidth = rememberNothingQSMaxContentWidth()
+    val trackColor = colorResource(R.color.nothing_qs_surface)
+    val fillColor = colorResource(R.color.nothing_qs_slider_fill)
+    val sliderHeight = dimensionResource(R.dimen.qs_nothing_brightness_slider_height)
 
     BoxWithConstraints(
         modifier = modifier
@@ -521,11 +535,26 @@ private fun NothingBrightnessSlider(
             .wrapContentWidth()
             .widthIn(max = maxContentWidth)
             .fillMaxWidth()
-            .height(52.dp)
+            .height(sliderHeight)
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF262626))
+            .background(trackColor)
             .semantics(mergeDescendants = true) {
                 this.text = AnnotatedString(contentDescription)
+            }
+            // The slider haptics only treat a change as made by the user after a drag interaction
+            // started, so report every touch to the interaction source. It is observed on the
+            // initial pass without consuming anything, so taps and drags below still work.
+            .pointerInput(enabled, overriddenByAppState, interactionSource) {
+                if (!enabled || overriddenByAppState) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val start = DragInteraction.Start()
+                    interactionSource.tryEmit(start)
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                    } while (event.changes.any { it.pressed })
+                    interactionSource.tryEmit(DragInteraction.Stop(start))
+                }
             }
             .pointerInput(enabled, overriddenByAppState, valueRange) {
                 if (!enabled || overriddenByAppState) return@pointerInput
@@ -565,29 +594,28 @@ private fun NothingBrightnessSlider(
                     .width(activeWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFFE2E2E2))
+                    .background(fillColor)
             )
         }
 
-        // Auto brightness icon inside on the left
-        val autoIcon =
-            if (autoMode) R.drawable.ic_qs_brightness_auto_on
-            else R.drawable.ic_qs_brightness_auto_off
-        val iconTint = if (fraction > 0.12f) Color(0xFF1E1E1E) else Color.White
+        // Icon inside on the left
+        val iconTint =
+            if (fraction > 0.12f) colorResource(R.color.nothing_qs_slider_icon_on_fill)
+            else Color.White
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = { 14.dp.roundToPx() })
                 .size(36.dp)
                 .clip(CircleShape)
-                .clickable(enabled = hasAutoBrightness) {
+                .clickable(enabled = iconEnabled) {
                     coroutineScope.launch { onIconClick() }
                 },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(autoIcon),
-                contentDescription = stringResource(R.string.accessibility_adaptive_brightness),
+                painter = painterResource(iconRes),
+                contentDescription = iconDescription,
                 tint = iconTint,
                 modifier = Modifier.size(24.dp)
             )
@@ -601,6 +629,7 @@ fun BrightnessSliderContainer(
     modifier: Modifier = Modifier,
     containerColors: ContainerColors,
     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
+    part: SliderPart = SliderPart.Both,
 ) {
     val gamma = viewModel.currentBrightness.value
     if (gamma == BrightnessSliderViewModel.initialValue.value) { // Ignore initial negative value.

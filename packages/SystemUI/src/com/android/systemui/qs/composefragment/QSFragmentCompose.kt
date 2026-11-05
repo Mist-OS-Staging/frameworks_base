@@ -129,7 +129,9 @@ import com.android.systemui.Dumpable
 import com.android.systemui.Flags
 import com.android.systemui.Flags.notificationShadeBlur
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
+import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
 import com.android.systemui.brightness.ui.compose.ContainerColors
+import com.android.systemui.brightness.ui.compose.SliderPart
 import com.android.systemui.compose.modifiers.sysUiResTagContainer
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.qualifiers.Background
@@ -174,6 +176,9 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSBackdrop
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingSliderContent
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingSliderKind
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSColorOSMediaArtFill
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSColorOSStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSNothingStyle
@@ -1292,6 +1297,8 @@ constructor(
     private fun BrightnessSlider(
         viewModel: QSFragmentComposeViewModel,
         layoutState: SceneTransitionLayoutState,
+        part: SliderPart = SliderPart.Both,
+        dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
     ) {
         Box(
             Modifier.systemGestureExclusionInShade(
@@ -1319,6 +1326,8 @@ constructor(
                             ContainerColors.defaultContainerColor,
                         ),
                     modifier = Modifier.fillMaxWidth(),
+                    dimensions = dimensions,
+                    part = part,
                 )
             }
         }
