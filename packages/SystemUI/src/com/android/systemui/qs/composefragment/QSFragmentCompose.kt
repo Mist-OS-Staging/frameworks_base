@@ -321,6 +321,9 @@ constructor(
                                 LocalColorOSQsStyle provides colorOSStyle,
                                 LocalNothingQsStyle provides nothingStyle,
                             ) {
+                                val slidersInGrid =
+                                    nothingStyle && rememberNothingLayout().sliders.isNotEmpty()
+                                SideEffect { nothingSlidersInGrid = slidersInGrid }
                                 this@QSFragmentCompose.Content(Modifier.sysUiResTagContainer())
                             }
                         }
