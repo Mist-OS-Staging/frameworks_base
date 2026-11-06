@@ -17,9 +17,15 @@
 
 package com.android.systemui.shade.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import com.android.internal.graphics.ColorUtils
@@ -32,6 +38,9 @@ import kotlin.math.roundToInt
 object ShadeColors {
 
     enum class Style { AOSP, GLASS, TINTED }
+
+    /** Value of [Settings.System.QS_PANEL_STYLE] for the ColorOS panel. */
+    private const val QS_PANEL_STYLE_COLOROS = 2
 
     /**
      * All numbers are in CAM16/HCT space (tone = L*, 0..100), so the visual weight of each
@@ -81,12 +90,8 @@ object ShadeColors {
     }
 
     @JvmStatic
-    fun notificationScrim(context: Context, blurSupported: Boolean): Int =
-        notificationScrim(context, blurSupported, style(context))
-
-    @JvmStatic
-    fun notificationScrim(context: Context, blurSupported: Boolean, style: Style): Int {
-        val s = spec(style, isNight(context))
+    fun notificationScrim(context: Context, blurSupported: Boolean): Int {
+        val s = spec(style(context), isNight(context))
             ?: return if (blurSupported) notificationScrimStandard(context)
             else notificationScrimFallback(context)
 
@@ -168,10 +173,58 @@ object ShadeColors {
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
+    @Volatile private var cachedStyle: Style? = null
+    @Volatile private var styleGeneration = 0
+    @Volatile private var observingStyle = false
+
     private fun style(context: Context): Style {
+        // The ColorOS QS panel draws its own glass, which only suits the clear shade, so it takes
+        // that style whatever the setting is. This is read here and not cached, so the style
+        // follows the panel style at once and the setting keeps the choice of the user.
+        if (isColorOSPanel(context)) return Style.GLASS
+        cachedStyle?.let { return it }
+        ensureObservingStyle(context)
+        val generation = styleGeneration
         val v = Settings.Secure.getIntForUser(
             context.contentResolver, Settings.Secure.SHADE_COLOR_STYLE, 0, UserHandle.USER_CURRENT)
-        return Style.entries.getOrElse(v) { Style.AOSP }
+        val style = Style.entries.getOrElse(v) { Style.AOSP }
+        if (generation == styleGeneration) cachedStyle = style
+        return style
+    }
+
+    private fun isColorOSPanel(context: Context): Boolean =
+        Settings.System.getIntForUser(
+            context.contentResolver, Settings.System.QS_PANEL_STYLE, 0, UserHandle.USER_CURRENT
+        ) == QS_PANEL_STYLE_COLOROS
+
+    private fun invalidateStyle() {
+        styleGeneration++
+        cachedStyle = null
+    }
+
+    @Synchronized
+    private fun ensureObservingStyle(context: Context) {
+        if (observingStyle) return
+        val app = context.applicationContext ?: context
+        val handler = Handler(Looper.getMainLooper())
+        app.contentResolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.SHADE_COLOR_STYLE),
+            false,
+            object : ContentObserver(handler) {
+                override fun onChange(selfChange: Boolean) = invalidateStyle()
+            },
+            UserHandle.USER_ALL,
+        )
+        app.registerReceiverForAllUsers(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = invalidateStyle()
+            },
+            IntentFilter(Intent.ACTION_USER_SWITCHED),
+            null,
+            handler,
+            Context.RECEIVER_NOT_EXPORTED,
+        )
+        observingStyle = true
     }
 
     private fun aospShadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int =
