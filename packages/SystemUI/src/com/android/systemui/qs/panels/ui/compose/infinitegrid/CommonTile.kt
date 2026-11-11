@@ -255,7 +255,7 @@ fun ClassicTileContent(
                 .then(
                     if (onGlass) {
                         Modifier.clip(iconShape)
-                            .colorOSGlassBlur(
+                            .colorOSGlassSurface(
                                 iconShape,
                                 if (active) colorOSGlassActiveTileMaterial()
                                 else colorOSGlassTileMaterial(),
@@ -447,7 +447,7 @@ fun LargeTileContent(
             animateFloatAsState(if (onGlass && active) 1f else 0f, label = "QSTileGlassBubble")
         // colorOSGlassBlur is @Composable, so it is built here and not inside the thenIf lambda.
         val glassBlurModifier =
-            if (onGlass && active) Modifier.colorOSGlassBlur(iconShape, glassMaterial)
+            if (onGlass && active) Modifier.colorOSGlassSurface(iconShape, glassMaterial)
             else Modifier
         Box(
             modifier =

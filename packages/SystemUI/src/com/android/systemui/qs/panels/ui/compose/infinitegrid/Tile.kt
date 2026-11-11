@@ -116,6 +116,9 @@ import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.ui.compose.BounceableInfo
 import com.android.systemui.qs.panels.ui.compose.Tooltip
+import com.android.systemui.qs.shared.style.liquidGlassCosStyle
+import com.android.systemui.qs.shared.style.liquidGlassEnabled
+import com.android.systemui.qs.shared.style.liquidGlassRim
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ActiveIconCornerRadius
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ActiveTileCornerRadius
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.InactiveIconCornerRadius
@@ -401,7 +404,24 @@ fun ContentScope.Tile(
                         .then(surfaceRevealModifier)
                         .then(
                             if (glassPill) {
-                                Modifier.colorOSGlassBlur(tileShape, colorOSGlassTileMaterial())
+                                // Penguin Liquid Glass adds its lit rim over the ColorOS glass, in
+                                // its clear (non-COS) style only: the COS style draws its own.
+                                val liquidRim = liquidGlassEnabled() && !liquidGlassCosStyle()
+                                Modifier.colorOSGlassSurface(
+                                        tileShape,
+                                        colorOSGlassTileMaterial(),
+                                        cornerRadius =
+                                            if ((hyperOSStyle && !iconOnly) ||
+                                                (nothingStyle && isQuadTile)) {
+                                                28.dp
+                                            } else {
+                                                Dp.Unspecified
+                                            },
+                                    )
+                                    .then(
+                                        if (liquidRim) Modifier.liquidGlassRim(tileShape)
+                                        else Modifier
+                                    )
                             } else if (colorOSStyle && !classicStyle) {
                                 Modifier.border(
                                     width = 1.dp,

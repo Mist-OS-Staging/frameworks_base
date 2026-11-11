@@ -6,7 +6,12 @@
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
 import android.app.ActivityManager
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemProperties
+import android.os.UserHandle
+import android.provider.Settings
 import android.view.CrossWindowBlurListeners
 import android.view.View
 import androidx.compose.foundation.background
@@ -26,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -46,12 +52,16 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import com.android.axion.blur.AxBlurSurfaceDefaults
+import com.android.axion.blur.axBlurBackground
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import java.util.function.Consumer
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Blur regions for the glass of the expanded ColorOS panel. SurfaceFlinger blurs what is behind the
@@ -209,6 +219,74 @@ internal fun colorOSGlassActiveTileMaterial(): Int =
 internal fun colorOSGlassPanelMaterial(): Int =
     if (colorOSDarkPanel()) BackgroundBlurDrawable.MATERIAL_PANEL_DARK
     else BackgroundBlurDrawable.MATERIAL_PANEL_LIGHT
+
+/**
+ * `Settings.Secure` switch for the glass of the tiles. On, the default, they are blurred by
+ * AxionBlur ([axBlurBackground]): one lighter, frame-rate aware blur per tile, which holds up on
+ * mid-range GPUs. Off, they are drawn on the full SurfaceFlinger material regions of
+ * [colorOSGlassBlur], as in Evolution X.
+ */
+private const val AxGlassSetting = "descartes_ax_glass"
+
+@Composable
+private fun rememberAxGlass(): Boolean {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(readAxGlass(context)) }
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    on = readAxGlass(context)
+                }
+            }
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(AxGlassSetting),
+            false,
+            observer,
+            UserHandle.USER_ALL,
+        )
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    return on
+}
+
+private fun readAxGlass(context: android.content.Context): Boolean =
+    Settings.Secure.getIntForUser(
+        context.contentResolver,
+        AxGlassSetting,
+        1,
+        UserHandle.USER_CURRENT,
+    ) != 0
+
+/**
+ * The glass of a tile, a pill or a round tile that is on. It is [colorOSGlassBlur] where
+ * [LocalColorOSGlassBlur] is null, and AxionBlur's backdrop blur in the shape of [shape] while
+ * [rememberAxGlass] allows it. [cornerRadius] is the radius of [shape], left unspecified for a pill
+ * or a circle.
+ */
+@Composable
+internal fun Modifier.colorOSGlassSurface(
+    shape: Shape,
+    material: Int,
+    cornerRadius: Dp = Dp.Unspecified,
+): Modifier {
+    val glass = LocalColorOSGlassBlur.current ?: return this
+    if (!rememberAxGlass()) return colorOSGlassBlur(shape, material)
+    // The regions do not follow the alpha of the layers, so the blur takes the panel's, in steps
+    // that do not recompose the tile on every frame of the swipe.
+    val alpha by remember(glass) {
+        derivedStateOf { (glass.alpha().coerceIn(0f, 1f) * 16).roundToInt() / 16f }
+    }
+    return clip(shape)
+        .axBlurBackground(
+            enabled = alpha >= ColorOSGlassMinAlpha,
+            fallbackColor = Color.Transparent,
+            tintColor = AxBlurSurfaceDefaults.tintColor(),
+            cornerRadius = cornerRadius,
+            alpha = alpha,
+        )
+}
 
 /** Keeps the blur drawable of one [colorOSGlassBlur], which is created when it is first drawn. */
 private class ColorOSGlassRegion(private val view: View) {
