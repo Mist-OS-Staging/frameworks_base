@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.SystemProperties
+import android.util.Log
 import android.view.Surface
 import android.view.View
 import android.view.WindowManager
@@ -63,6 +64,7 @@ constructor(
     private val uiEventLogger: UiEventLogger,
 ) {
     private var pluggedIn: Boolean = false
+    private var batteryLevel: Int = 0
     private val rippleEnabled: Boolean =
         featureFlags.isEnabled(Flags.CHARGING_RIPPLE) &&
             !SystemProperties.getBoolean("persist.debug.suppress-charging-ripple", false)
@@ -87,12 +89,16 @@ constructor(
         }
     private var lastTriggerTime: Long? = null
     private var debounceLevel = 0
+    @VisibleForTesting internal var colorOsChargingView: ColorOsChargingView? = null
+    private var nativeChargingUnavailable = false
+    private val dismissColorOsCharging = Runnable { removeColorOsChargingView() }
 
     @VisibleForTesting
     var rippleView: RippleView = RippleView(context, attrs = null).also { it.setupShader() }
 
     init {
-        pluggedIn = batteryController.isPluggedIn
+        pluggedIn = batteryController.isPluggedIn &&
+            !batteryController.isPluggedInWireless && !batteryController.isChargingSourceDock
         commandRegistry.registerCommand("charging-ripple") { ChargingRippleCommand() }
         updateRippleColor()
     }
@@ -105,19 +111,22 @@ constructor(
                     nowPluggedIn: Boolean,
                     charging: Boolean,
                 ) {
-                    // Suppresses the ripple when the state change comes from wireless charging or
-                    // its dock.
-                    if (
-                        batteryController.isPluggedInWireless ||
-                            batteryController.isChargingSourceDock
-                    ) {
+                    val wired = nowPluggedIn &&
+                        !batteryController.isPluggedInWireless &&
+                        !batteryController.isChargingSourceDock
+                    val previouslyWired = pluggedIn
+                    pluggedIn = wired
+                    batteryLevel = level
+                    if (!wired) {
+                        removeColorOsChargingView()
                         return
                     }
-
-                    if (!pluggedIn && nowPluggedIn) {
+                    colorOsChargingView?.updateBatteryState(
+                        level, batteryController.chargingPowerMicrowatts
+                    )
+                    if (!previouslyWired) {
                         startRippleWithDebounce()
                     }
-                    pluggedIn = nowPluggedIn
                 }
             }
         batteryController.addCallback(batteryStateChangeCallback)
@@ -133,6 +142,7 @@ constructor(
                 }
 
                 override fun onConfigChanged(newConfig: Configuration?) {
+                    removeColorOsChargingView()
                     normalizedPortPosX =
                         context.resources.getFloat(
                             R.dimen.physical_charger_port_location_normalized_x
@@ -165,6 +175,58 @@ constructor(
     }
 
     fun startRipple() {
+        if (colorOsChargingView != null) return
+        if (!nativeChargingUnavailable &&
+            context.resources.getBoolean(R.bool.config_useColorOsChargingAnimation)) {
+            startColorOsChargingAnimation()
+            return
+        }
+        startAospRipple()
+    }
+
+    private fun startColorOsChargingAnimation() {
+        try {
+            val view = ColorOsChargingView(
+                context, batteryLevel, batteryController.chargingPowerMicrowatts,
+                {
+                    nativeChargingUnavailable = true
+                    removeColorOsChargingView()
+                    startAospRipple()
+                },
+                { removeColorOsChargingView() }
+            )
+            colorOsChargingView = view
+            view.setOnTouchListener { _, _ ->
+                removeColorOsChargingView()
+                true
+            }
+            val params = WindowManager.LayoutParams().apply {
+                copyFrom(windowLayoutParams)
+                packageName = context.opPackageName
+                flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+            }
+            windowManager.addView(view, params)
+            view.postDelayed(dismissColorOsCharging, 8000L)
+            uiEventLogger.log(WiredChargingRippleEvent.CHARGING_RIPPLE_PLAYED)
+        } catch (error: RuntimeException) {
+            Log.w("WiredChargingRipple", "Cannot show native charging animation", error)
+            nativeChargingUnavailable = true
+            removeColorOsChargingView()
+            startAospRipple()
+        }
+    }
+
+    private fun removeColorOsChargingView() {
+        val view = colorOsChargingView ?: return
+        colorOsChargingView = null
+        view.removeCallbacks(dismissColorOsCharging)
+        if (view.isAttachedToWindow) {
+            windowManager.removeView(view)
+        }
+    }
+
+    private fun startAospRipple() {
         if (rippleView.rippleInProgress() || rippleView.parent != null) {
             // Skip if ripple is still playing, or not playing but already added the parent
             // (which might happen just before the animation starts or right after
