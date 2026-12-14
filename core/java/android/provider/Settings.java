@@ -7832,6 +7832,12 @@ public final class Settings {
         public static final String QS_TILE_HAPTIC = "qs_tile_haptic";
 
         /**
+         * Whether to show the ColorOS animation when a wired charger is plugged in
+         * @hide
+         */
+        public static final String COLOROS_CHARGING_ANIMATION = "coloros_charging_animation";
+
+        /**
          * Whether the media card of the ColorOS QS panel style shows the album art over the whole card (1) or as a thumbnail at the top left (0)
          * @hide
          */

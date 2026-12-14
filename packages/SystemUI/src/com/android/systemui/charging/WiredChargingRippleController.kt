@@ -20,6 +20,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.SystemProperties
+import android.os.UserHandle
+import android.provider.Settings
 import android.util.Log
 import android.view.Surface
 import android.view.View
@@ -177,12 +179,21 @@ constructor(
     fun startRipple() {
         if (colorOsChargingView != null) return
         if (!nativeChargingUnavailable &&
-            context.resources.getBoolean(R.bool.config_useColorOsChargingAnimation)) {
+            colorOsChargingAnimationEnabled()) {
             startColorOsChargingAnimation()
             return
         }
         startAospRipple()
     }
+
+    /** The user switch, which defaults to the device overlay. */
+    private fun colorOsChargingAnimationEnabled(): Boolean =
+        Settings.System.getIntForUser(
+            context.contentResolver,
+            Settings.System.COLOROS_CHARGING_ANIMATION,
+            if (context.resources.getBoolean(R.bool.config_useColorOsChargingAnimation)) 1 else 0,
+            UserHandle.USER_CURRENT,
+        ) != 0
 
     private fun startColorOsChargingAnimation() {
         try {
