@@ -84,7 +84,6 @@ import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewM
 import com.android.systemui.statusbar.pipeline.shared.ui.view.SystemStatusIconsLayoutHelper
 import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.statusbar.policy.ConfigurationController
-import com.android.systemui.tuner.TunerService
 import com.android.systemui.statusbar.policy.NextAlarmController
 import com.android.systemui.statusbar.policy.VariableDateView
 import com.android.systemui.statusbar.policy.VariableDateViewController
@@ -156,6 +155,11 @@ constructor(
             "system:" + Settings.System.NETWORK_TRAFFIC_ENABLED
         internal val QS_HEADER_CLOCK_STYLE =
             "system:" + "qs_header_clock_style"
+
+        internal val QS_PANEL_STYLE = "system:" + Settings.System.QS_PANEL_STYLE
+
+        /** Value of [Settings.System.QS_PANEL_STYLE] for the ColorOS panel. */
+        private const val QS_PANEL_STYLE_COLOROS = 2
 
         private fun Int.stateToString() =
             when (this) {
@@ -486,6 +490,8 @@ constructor(
 
         updateQsHeaderClockDateVisibility()
         tunerService.addTunable(this, QS_HEADER_CLOCK_STYLE)
+
+        tunerService.addTunable(this, QS_PANEL_STYLE)
     }
 
     override fun onViewDetached() {
@@ -511,6 +517,17 @@ constructor(
             QS_HEADER_CLOCK_STYLE -> {
                 qsClockStyle = TunerService.parseInteger(value, 0)
                 updateQsHeaderClockDateVisibility()
+            }
+
+            QS_PANEL_STYLE -> {
+                val enabled = TunerService.parseInteger(value, 0) == QS_PANEL_STYLE_COLOROS
+                if (enabled != colorOSStyle) {
+                    colorOSStyle = enabled
+                    loadConstraints()
+                    updateResources()
+                    updateTransition()
+                    updateCarrierGroupPadding()
+                }
             }
 
             else -> return

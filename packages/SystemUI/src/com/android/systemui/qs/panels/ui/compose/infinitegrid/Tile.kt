@@ -411,8 +411,7 @@ fun ContentScope.Tile(
                                         tileShape,
                                         colorOSGlassTileMaterial(),
                                         cornerRadius =
-                                            if ((hyperOSStyle && !iconOnly) ||
-                                                (nothingStyle && isQuadTile)) {
+                                            if (nothingStyle && isQuadTile) {
                                                 28.dp
                                             } else {
                                                 Dp.Unspecified

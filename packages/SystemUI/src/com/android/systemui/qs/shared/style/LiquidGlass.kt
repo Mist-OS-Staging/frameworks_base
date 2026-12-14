@@ -62,8 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.common.shared.model.Icon
-import com.android.systemui.penguin.CosFeature
-import com.android.systemui.penguin.rememberCosFeature
 import com.android.systemui.res.R
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -712,7 +710,8 @@ fun Modifier.glassBlurRegion(shape: Shape, material: Int = 0): Modifier {
     val view = LocalView.current
     val drawable = remember(view) { arrayOfNulls<BackgroundBlurDrawable>(1) }
     LiquidGlassTune.generation.value
-    val cosShade = rememberCosFeature(CosFeature.Shade)
+    // Mist has no Penguin COS shade glass to share a blur pass with.
+    val cosShade = false
     val panelBlur = LiquidGlassTune.f("cos_panel_blur", 62.0f)
     val radius =
         if (material >= 5) panelBlur.toInt()

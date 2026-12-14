@@ -16,9 +16,30 @@
 
 package com.android.systemui.qs.composefragment
 
+import android.content.Intent
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.runtime.SideEffect
+import com.android.compose.gesture.effect.rememberColorOSOverscrollEffectFactory
+import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
+import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
+import com.android.systemui.brightness.ui.compose.NothingVolumeSlider
+import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
+import com.android.systemui.media.dialog.MediaOutputDialogManager
+import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSBackdrop
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingSliderContent
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingSliderKind
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingLayout
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSColorOSMediaArtFill
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSColorOSStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSNothingStyle
+import com.android.systemui.shade.domain.interactor.ShadeAnimationInteractor
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Canvas
@@ -37,7 +58,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement.spacedBy
@@ -63,7 +83,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -118,20 +137,16 @@ import com.android.compose.animation.scene.SceneTransitionLayoutState
 import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutState
 import com.android.compose.animation.scene.transitions
-import com.android.compose.gesture.effect.rememberColorOSOverscrollEffectFactory
 import com.android.compose.gesture.gesturesDisabled
 import com.android.compose.modifiers.height
 import com.android.compose.modifiers.padding
 import com.android.compose.modifiers.thenIf
 import com.android.compose.theme.PlatformTheme
-import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.systemui.Dumpable
 import com.android.systemui.Flags
 import com.android.systemui.Flags.notificationShadeBlur
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
-import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
 import com.android.systemui.brightness.ui.compose.ContainerColors
-import com.android.systemui.brightness.ui.compose.SliderPart
 import com.android.systemui.compose.modifiers.sysUiResTagContainer
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.qualifiers.Background
@@ -139,19 +154,15 @@ import com.android.systemui.dump.DumpManager
 import com.android.systemui.initOnBackPressedDispatcherOwner
 import com.android.systemui.keyboard.shortcut.ui.composable.InteractionsConfig
 import com.android.systemui.keyboard.shortcut.ui.composable.ProvideShortcutHelperIndication
-import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.setSnapshotBinding
 import com.android.systemui.log.table.TableLogBuffer
-import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
 import com.android.systemui.media.controls.ui.view.MediaHost
-import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
-import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.qs.QS
 import com.android.systemui.plugins.qs.QSContainerController
 import com.android.systemui.qs.composefragment.SceneKeys.QuickQuickSettings
@@ -172,16 +183,6 @@ import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.LocalAxQsExpansionProgress
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.ColorOSBackdrop
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalColorOSQsStyle
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingSliderContent
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.NothingSliderKind
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingLayout
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSColorOSMediaArtFill
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSColorOSStyle
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSNothingStyle
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
@@ -253,6 +254,12 @@ constructor(
     private val audioStreamSliderViewModelFactory: AudioStreamSliderViewModel.Factory,
     private val shadeHeaderController: ShadeHeaderController,
     private val tintedIconManagerFactory: TintedIconManager.Factory,
+    private val infiniteGridLayout: InfiniteGridLayout,
+    private val audioVolumeInteractor: AudioVolumeInteractor,
+    private val mediaDataManager: MediaDataManager,
+    private val activityStarter: ActivityStarter,
+    private val mediaOutputDialogManager: MediaOutputDialogManager,
+    private val shadeAnimationInteractor: ShadeAnimationInteractor,
 ) : LifecycleFragment(), QS, Dumpable {
 
     private val toolbarViewModel: ToolbarViewModel by lazy { toolbarViewModelFactory.create() }
@@ -282,6 +289,32 @@ constructor(
     private var bottomBarPositionInRoot = IntRect(IntOffset(0, 0), 0)
     private var bottomContentPadding by mutableIntStateOf(0)
     private var overlayHeaderHeightPx by mutableIntStateOf(0)
+    private var colorOSQsStyle by mutableStateOf(false)
+
+    /**
+     * Whether the Nothing style draws its sliders inside the tile grid, so the QS scene has no
+     * brightness slider element for the one of QQS to move to.
+     */
+    private var nothingSlidersInGrid by mutableStateOf(false)
+
+    /**
+     * Whether the ColorOS panel fits the height of the Quick Settings scroller. It does for most
+     * portrait screens, since the panel shrinks to fit. If it cannot, the scroller must scroll.
+     */
+    private var colorOSContentFits by mutableStateOf(true)
+
+    /** Media sessions for the ColorOS-style QS media card. */
+    private val colorOSMediaSessions = ColorOSMediaSessions()
+
+    /**
+     * The portrait ColorOS layout shrinks to fit, so QS never scrolls and a swipe up always
+     * collapses it. When it cannot fit, and in landscape where the panel is too short, it scrolls
+     * like stock.
+     */
+    private fun colorOSNoVerticalScroll(): Boolean =
+        colorOSQsStyle &&
+            colorOSContentFits &&
+            context?.resources?.configuration?.orientation != Configuration.ORIENTATION_LANDSCAPE
     private val containerView: FrameLayoutTouchPassthrough?
         get() = view as? FrameLayoutTouchPassthrough
 
@@ -299,6 +332,12 @@ constructor(
         lifecycleScope.launch { viewModel.activate() }
         lifecycleScope.launch { toolbarViewModel.activate() }
         lifecycleScope.launch { axQsViewModel.activate() }
+        mediaDataManager.addListener(colorOSMediaSessions)
+    }
+
+    override fun onDestroy() {
+        mediaDataManager.removeListener(colorOSMediaSessions)
+        super.onDestroy()
     }
 
     override fun onCreateView(
@@ -314,9 +353,12 @@ constructor(
                     repeatOnLifecycle(Lifecycle.State.CREATED) {
                         initOnBackPressedDispatcherOwner(this@repeatWhenAttached.lifecycle)
                         setContent {
-                            val colorOSStyle = rememberQSColorOSStyle()
+                            // The ColorOS and Nothing panels replace the stock layout, so they
+                            // are off while the Mistify custom (Ax) style draws QS.
+                            val axCustomStyle = axQsViewModel.customStyle
+                            val colorOSStyle = rememberQSColorOSStyle() && !axCustomStyle
                             SideEffect { colorOSQsStyle = colorOSStyle }
-                            val nothingStyle = rememberQSNothingStyle()
+                            val nothingStyle = rememberQSNothingStyle() && !axCustomStyle
                             CompositionLocalProvider(
                                 LocalColorOSQsStyle provides colorOSStyle,
                                 LocalNothingQsStyle provides nothingStyle,
@@ -375,6 +417,7 @@ constructor(
         val isBlurCurrentlySupported by
             windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
         val blurEnabled = notificationShadeBlur() && isBlurCurrentlySupported
+        val launchProgress by shadeAnimationInteractor.launchProgress.collectAsStateWithLifecycle()
         PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
             ProvideShortcutHelperIndication(interactionsConfig = interactionsConfig()) {
                 Box(
@@ -404,6 +447,22 @@ constructor(
                             // by the composables.
                             .thenIf(viewModel.showingMirror) { Modifier.gesturesDisabled() }
                 ) {
+                    // The glass behind the whole shade in the ColorOS style, in place of the
+                    // color of the scrim (see ScrimController). It follows the shade, not the
+                    // panel, so it is also there with only the notifications and QQS down.
+                    if (LocalColorOSQsStyle.current && notificationShadeBlur()) {
+                        ColorOSBackdrop(
+                            alpha = {
+                                if (viewModel.isQsVisibleAndAnyShadeExpanded) {
+                                    viewModel.panelExpansionFraction *
+                                        colorOSLaunchGlassFade(launchProgress)
+                                } else {
+                                    0f
+                                }
+                            },
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                     CompositionLocalProvider(
                         LocalBlurEnabled provides blurEnabled,
                         LocalRingerSliderViewModel provides ringerSliderViewModel,
@@ -440,8 +499,19 @@ constructor(
                             if (axQsViewModel.customStyle) {
                                 axFromQuickQuickSettingsToQuickSettings()
                             } else {
+                                // The ColorOS layout puts tiles in different places and shapes than
+                                // QQS, so morphing each tile across makes them fly over each other.
+                                // There, QQS fades out and the panel fades/slides in.
                                 quickQuickSettingsToQuickSettings(
-                                    animateTilesExpansion = { viewModel.animateTilesExpansion }
+                                    animateTilesExpansion = {
+                                        viewModel.animateTilesExpansion && !colorOSQsStyle
+                                    },
+                                    // The ColorOS panel has its own slider, and the Nothing one
+                                    // draws its sliders in the grid, so the QQS one fades out.
+                                    fadeOutBrightnessSlider = {
+                                        colorOSQsStyle || nothingSlidersInGrid
+                                    },
+                                    fadeOutQqsTiles = { colorOSQsStyle },
                                 )
                             }
                         }
@@ -546,7 +616,7 @@ constructor(
                                     QuickSettingsElement(layoutState = sceneState)
                                 }
                             } else {
-                                QuickSettingsElement(layoutState = sceneState)
+                                ColorOSOverscroll { QuickSettingsElement(layoutState = sceneState) }
                             }
                         }
                     }
@@ -1160,8 +1230,19 @@ constructor(
         layoutState: SceneTransitionLayoutState,
         contentModifier: Modifier,
     ) {
+        val launchProgress by shadeAnimationInteractor.launchProgress.collectAsStateWithLifecycle()
         val qqsPadding = viewModel.qqsHeaderHeight
-        val qsExtraPadding = dimensionResource(R.dimen.qs_panel_padding_top)
+        // The ColorOS header is taller than the stock one. A large screen header (no qqs padding)
+        // is not changed by the style.
+        val colorOSHeader = LocalColorOSQsStyle.current && qqsPadding > 0
+        val qsExtraPadding =
+            dimensionResource(
+                if (colorOSHeader) {
+                    R.dimen.qs_coloros_header_height
+                } else {
+                    R.dimen.qs_panel_padding_top
+                }
+            )
         Element(Elements.QuickSettingsContent, modifier = contentModifier) {
             // scrollState never changes
             LaunchedEffect(Unit) {
@@ -1196,12 +1277,28 @@ constructor(
                             )
                         }
                         .onSizeChanged { viewModel.qsScrollHeight = it.height }
-                        .verticalScroll(scrollState)
-                        .padding(bottom = 8.dp)
+                        .verticalScroll(
+                            scrollState,
+                            // The portrait ColorOS layout fits the screen and must not scroll;
+                            // landscape, or a screen it cannot shrink to, scrolls.
+                            enabled =
+                                !LocalColorOSQsStyle.current ||
+                                    !colorOSContentFits ||
+                                    LocalConfiguration.current.orientation ==
+                                        Configuration.ORIENTATION_LANDSCAPE,
+                        )
+                        .padding(bottom = ColorOSBottomPadding)
                         .sysuiResTag(ResIdTags.qsScroll)
             ) {
                 val containerViewModel = viewModel.containerViewModel
-                Spacer(modifier = Modifier.height { qqsPadding + qsExtraPadding.roundToPx() })
+                // The room of the ColorOS header is part of the panel, which draws the buttons in
+                // it.
+                Spacer(
+                    modifier =
+                        Modifier.height {
+                            qqsPadding + if (colorOSHeader) 0 else qsExtraPadding.roundToPx()
+                        }
+                )
                 val BrightnessSlider: @Composable () -> Unit = {
                     Element(Elements.BrightnessSlider, modifier = Modifier) {
                         BrightnessSlider(viewModel, layoutState)
@@ -1260,23 +1357,202 @@ constructor(
                                 end = qsHorizontalMargin(),
                             )
                 ) {
-                    QuickSettingsLayout(
-                        brightness =
-                            if (viewModel.isBrightnessSliderVisible) {
-                                BrightnessSlider
+                    if (LocalColorOSQsStyle.current) {
+                        // What is left of the scroller under the header and the padding
+                        // around the panel, for the panel to size itself to.
+                        val density = LocalDensity.current
+                        val colorOSAvailableHeight =
+                            if (viewModel.qsScrollHeight > 0) {
+                                with(density) {
+                                    (viewModel.qsScrollHeight -
+                                            qqsPadding -
+                                            qsExtraPadding.roundToPx() -
+                                            QuickSettingsShade.Dimensions.VerticalPadding
+                                                .roundToPx() -
+                                            ColorOSBottomPadding.roundToPx())
+                                        .toDp()
+                                }
                             } else {
-                                {}
-                            },
-                        tiles = TileGrid,
-                        media = Media,
-                        mediaInRow = viewModel.qsMediaInRow,
-                    )
+                                Dp.Unspecified
+                            }
+                        Box {
+                            GridAnchor()
+                            ColorOSQuickSettingsLayout(
+                                tiles = containerViewModel.tileGridViewModel.tileViewModels,
+                                gridLayout = containerViewModel.tileGridViewModel.gridLayout,
+                                infiniteGridLayout = infiniteGridLayout,
+                                brightnessViewModel =
+                                    containerViewModel.brightnessSliderViewModel,
+                                audioVolumeInteractor = audioVolumeInteractor,
+                                showMedia =
+                                    viewModel.qsMediaVisible &&
+                                        colorOSMediaSessions.current != null,
+                                mediaHost = { hostModifier ->
+                                    // The stock QS media host stays in the slot, hidden
+                                    // under the ColorOS card, so the stock media
+                                    // animation from QQS lands here instead of flying
+                                    // off to the top of the screen.
+                                    if (viewModel.qsMediaVisible) {
+                                        MediaObject(
+                                            mediaHost = viewModel.qsMediaHost,
+                                            modifier =
+                                                hostModifier.graphicsLayer { alpha = 0f },
+                                            mediaViewModelFactory =
+                                                viewModel.mediaViewModelFactory,
+                                            mediaPresentationStyle =
+                                                MediaPresentationStyle.Compressed,
+                                            onSwipeToDismiss =
+                                                viewModel::onMediaSwipeToDismiss,
+                                            behavior = viewModel.qsMediaUiBehavior,
+                                            visible = isListening,
+                                            // Fully qualified: the local `Media` lambda
+                                            // shadows the class here.
+                                            location =
+                                                com.android.systemui.media.remedia.ui
+                                                    .compose.Media.Location.QS,
+                                            expansion = { 0f },
+                                        )
+                                    }
+                                },
+                                media = { mediaModifier ->
+                                    colorOSMediaSessions.current?.let { data ->
+                                        val colorOSArtFill = rememberQSColorOSMediaArtFill()
+                                        ColorOSMediaCard(
+                                            data = data,
+                                            artFill = colorOSArtFill,
+                                            onOpen = { intent ->
+                                                activityStarter
+                                                    .postStartActivityDismissingKeyguard(
+                                                        intent
+                                                    )
+                                            },
+                                            onOutputSwitcher = { mediaData ->
+                                                // Same as the stock player: the app's own
+                                                // output intent when it has one, the
+                                                // system output switcher otherwise.
+                                                val deviceIntent = mediaData.device?.intent
+                                                if (deviceIntent != null) {
+                                                    if (deviceIntent.isActivity) {
+                                                        activityStarter
+                                                            .postStartActivityDismissingKeyguard(
+                                                                deviceIntent
+                                                            )
+                                                    }
+                                                } else {
+                                                    mediaOutputDialogManager.createAndShow(
+                                                        mediaData.packageName,
+                                                        /* aboveStatusBar= */ true,
+                                                        /* view= */ null,
+                                                        UserHandle.getUserHandleForUid(
+                                                            mediaData.appUid
+                                                        ),
+                                                        mediaData.token,
+                                                        /* useSystemColors= */ false,
+                                                    )
+                                                }
+                                            },
+                                            modifier = mediaModifier,
+                                        )
+                                    }
+                                },
+                                listening = isListening,
+                                // ColorOS 17 uses ~39dp side margins; the stock QS
+                                // margin already gives ~16dp, so add the rest.
+                                modifier = Modifier.padding(horizontal = 23.dp),
+                                availableHeight = colorOSAvailableHeight,
+                                onFitChanged = { colorOSContentFits = it },
+                                headerHeight = if (colorOSHeader) qsExtraPadding else 0.dp,
+                                header = {
+                                    val editButton =
+                                        rememberViewModel("ColorOSHeaderEdit") {
+                                            viewModel.editModeButtonViewModelFactory
+                                                .create()
+                                        }
+                                    val settings by
+                                        viewModel.footerActionsViewModel.settings
+                                            .collectAsStateWithLifecycle(null)
+                                    ColorOSHeaderButtons(
+                                        onEdit = { editButton.onButtonClick() },
+                                        onSettings = settings?.onClick,
+                                    )
+                                },
+                                onOpenDevices = {
+                                    activityStarter.postStartActivityDismissingKeyguard(
+                                        Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                                        /* delay= */ 0,
+                                    )
+                                },
+                                expansion = {
+                                    viewModel.expansionState.progress *
+                                        viewModel.panelExpansionFraction
+                                },
+                                // The glass is drawn by SurfaceFlinger and does not
+                                // follow the alpha of this layer, so it follows the same
+                                // alpha and is hidden whenever the panel is.
+                                glassAlpha = {
+                                    if (viewModel.isQsVisibleAndAnyShadeExpanded &&
+                                        !viewModel.isEditing
+                                    ) {
+                                        viewModel.viewAlpha *
+                                            colorOSLaunchGlassFade(launchProgress)
+                                    } else {
+                                        0f
+                                    }
+                                },
+                            )
+                        }
+                    } else {
+                        // The Nothing style draws the sliders inside its tile grid when
+                        // the layout has slider entries, instead of the top or bottom one.
+                        val nothingSlidersInGrid =
+                            LocalNothingQsStyle.current &&
+                                rememberNothingLayout().sliders.isNotEmpty()
+                        val nothingSliderContent: @Composable (NothingSliderKind) -> Unit =
+                            remember(viewModel, layoutState) {
+                                @Composable { kind: NothingSliderKind ->
+                                    if (kind == NothingSliderKind.Brightness) {
+                                        BrightnessSlider(
+                                            viewModel,
+                                            layoutState,
+                                            dimensions =
+                                                BrightnessSliderDimensions.Default.copy(
+                                                    verticalPadding = 0.dp
+                                                ),
+                                        )
+                                    } else {
+                                        // Mist's slider container has no volume part
+                                        NothingVolumeSlider(Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                        CompositionLocalProvider(
+                            LocalNothingSliderContent provides nothingSliderContent
+                        ) {
+                            QuickSettingsLayout(
+                                brightness =
+                                    if (
+                                        viewModel.isBrightnessSliderVisible &&
+                                            !nothingSlidersInGrid
+                                    ) {
+                                        BrightnessSlider
+                                    } else {
+                                        {}
+                                    },
+                                tiles = TileGrid,
+                                media = Media,
+                                mediaInRow = viewModel.qsMediaInRow,
+                            )
+                        }
+                    }
                 }
             }
         }
-        QuickSettingsTheme {
-            Element(Elements.FooterActions, Modifier.sysuiResTag(ResIdTags.qsFooterActions)) {
-                FooterActions(viewModel = viewModel.footerActionsViewModel)
+        // The ColorOS panel has no footer, its buttons are in the header.
+        if (!LocalColorOSQsStyle.current) {
+            QuickSettingsTheme {
+                Element(Elements.FooterActions, Modifier.sysuiResTag(ResIdTags.qsFooterActions)) {
+                    FooterActions(viewModel = viewModel.footerActionsViewModel)
+                }
             }
         }
     }
@@ -1300,7 +1576,6 @@ constructor(
     private fun BrightnessSlider(
         viewModel: QSFragmentComposeViewModel,
         layoutState: SceneTransitionLayoutState,
-        part: SliderPart = SliderPart.Both,
         dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
     ) {
         Box(
@@ -1330,7 +1605,6 @@ constructor(
                         ),
                     modifier = Modifier.fillMaxWidth(),
                     dimensions = dimensions,
-                    part = part,
                 )
             }
         }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -101,8 +102,21 @@ constructor(
                 delegateGridLayout.viewModelFactory.create()
             }
 
-        val rows = integerResource(R.integer.quick_settings_paginated_grid_num_rows)
-        val pages =
+        // The ColorOS style shows every grid tile as a 1-column round tile, so pages are plain
+        // chunks of rows x columns, with fewer rows so the panel does not need to scroll.
+        val colorOSStyle = LocalColorOSQsStyle.current
+        val rows =
+            if (colorOSStyle) LocalColorOSGridRows.current
+            else integerResource(R.integer.quick_settings_paginated_grid_num_rows)
+        // The Nothing style places circles, pills and quads on a 4 column grid, four rows a page.
+        val nothingStyle = LocalNothingQsStyle.current
+        val nothingLayout = if (nothingStyle) rememberNothingLayout() else NothingLayout.None
+        val (quadTiles, tileLayout) = nothingLayout
+        // Sliders are only placed where the host can draw them
+        val nothingSliders =
+            if (LocalNothingSliderContent.current != null) nothingLayout.sliders else emptyList()
+        val largeTiles by viewModel.largeTiles.collectAsStateWithLifecycle()
+        val pagesWithPlacements =
             remember(
                 tiles,
                 rows,
@@ -295,6 +309,29 @@ private fun FooterBar(
     editButtonViewModelFactory: EditModeButtonViewModel.Factory,
     isVisible: () -> Boolean = { true },
 ) {
+    // The ColorOS panel has no footer: the build number and the edit button are not shown (the
+    // panel buttons are in the header), only the page dots stay, centered below the grid. They are
+    // round dots, the current page is not a wider pill, and a little larger than the stock ones.
+    if (LocalColorOSQsStyle.current) {
+        Box(
+            modifier =
+                Modifier.requiredHeight(FooterHeight).fillMaxWidth().padding(top = 4.5.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            PagerDots(
+                pagerState = pagerState,
+                activeColor = MaterialTheme.colorScheme.onSurface,
+                nonActiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .4f),
+                dotSize = 7.5.dp,
+                spaceSize = 8.5.dp,
+                showArrows = false,
+                clickToCyclePages = true,
+                roundDots = true,
+            )
+        }
+        return
+    }
+
     val editButtonViewModel =
         rememberViewModel(traceName = "PaginatedGridLayout-editButtonViewModel") {
             editButtonViewModelFactory.create()

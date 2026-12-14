@@ -7832,6 +7832,24 @@ public final class Settings {
         public static final String QS_TILE_HAPTIC = "qs_tile_haptic";
 
         /**
+         * Whether the media card of the ColorOS QS panel style shows the album art over the whole card (1) or as a thumbnail at the top left (0)
+         * @hide
+         */
+        public static final String QS_COLOROS_MEDIA_ART_FILL = "qs_coloros_media_art_fill";
+
+        /**
+         * Show the Settings button in the ColorOS QS panel
+         * @hide
+         */
+        public static final String QS_FOOTER_SHOW_SETTINGS = "qs_footer_show_settings";
+
+        /**
+         * Show the Edit button in the ColorOS QS panel
+         * @hide
+         */
+        public static final String QS_FOOTER_SHOW_EDIT = "qs_footer_show_edit";
+
+        /**
          * QS tile toggle animation style
          * @hide
          */
@@ -7862,7 +7880,8 @@ public final class Settings {
         public static final String CUSTOM_GRADIENT_END_COLOR = "custom_gradient_end_color";
 
         /**
-         * QS panel style: 0 for the default style, 1 for the classic style and 2 for the ColorOS style
+         * QS panel style: 0 for the default style, 1 for the classic style, 2 for the ColorOS style
+         * and 3 for the Nothing style
          * @hide
          */
         public static final String QS_PANEL_STYLE = "qs_panel_style";

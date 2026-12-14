@@ -16,13 +16,33 @@
 
 package com.android.systemui.brightness.ui.compose
 
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import kotlin.math.roundToInt
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.dimensionResource
+import kotlinx.coroutines.launch
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingQSMaxContentWidth
 import android.content.ContentResolver
 import android.content.Context
 import android.database.ContentObserver
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.MotionEvent
-import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -31,10 +51,6 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
@@ -42,13 +58,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,8 +87,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -93,7 +104,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -122,8 +132,6 @@ import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.common.shared.colors.SystemUISliderColors
 import com.android.systemui.common.shared.model.Icon
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalNothingQsStyle
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberNothingQSMaxContentWidth
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
@@ -310,120 +318,137 @@ fun BrightnessSlider(
                             onDrag(value)
                         }
                     }
-                .sliderPercentage {
-                    (value - valueRange.first).toFloat() / (valueRange.last - valueRange.first)
-                }
-                .thenIf(isRestricted) {
-                    Modifier.clickable {
-                        if (restriction is PolicyRestriction.Restricted) {
-                            onRestrictedClick(restriction)
+                },
+                onValueChangeFinished = {
+                    if (enabled) {
+                        if (!overriddenByAppState) {
+                            hapticsViewModel?.onValueChangeEnded()
+                            onStop(value)
                         }
                     }
                 },
-        interactionSource = interactionSource,
-        thumb = {
-            SliderDefaults.Thumb(
-                interactionSource = interactionSource,
-                enabled = enabled,
-                thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
-                colors = colors,
-            )
-        },
-        track = { sliderState ->
-            var showIconActive by remember { mutableStateOf(true) }
-            val iconActiveAlphaAnimatable = remember {
-                Animatable(
-                    initialValue = 1f,
-                    typeConverter = Float.VectorConverter,
-                    label = "iconActiveAlpha",
-                )
-            }
-
-            val iconInactiveAlphaAnimatable = remember {
-                Animatable(
-                    initialValue = 0f,
-                    typeConverter = Float.VectorConverter,
-                    label = "iconInactiveAlpha",
-                )
-            }
-
-            LaunchedEffect(iconActiveAlphaAnimatable, iconInactiveAlphaAnimatable, showIconActive) {
-                if (showIconActive) {
-                    launch { iconActiveAlphaAnimatable.appear() }
-                    launch { iconInactiveAlphaAnimatable.disappear() }
-                } else {
-                    launch { iconActiveAlphaAnimatable.disappear() }
-                    launch { iconInactiveAlphaAnimatable.appear() }
-                }
-            }
-
-            SliderDefaults.Track(
-                sliderState = sliderState,
                 modifier =
-                    Modifier.motionTestValues {
-                            iconActiveAlphaAnimatable.value exportAs
-                                BrightnessSliderMotionTestKeys.ActiveIconAlpha
-                            iconInactiveAlphaAnimatable.value exportAs
-                                BrightnessSliderMotionTestKeys.InactiveIconAlpha
+                    Modifier
+                        .weight(1f)
+                        .sysuiResTag("slider")
+                        .semantics(mergeDescendants = true) {
+                            this.text = AnnotatedString(contentDescription)
                         }
-                        .height(dimensions.trackHeight)
-                        .drawWithContent {
-                            drawContent()
-
-                            val yOffset = size.height / 2 - iconSize.toSize().height / 2
-                            val activeTrackStart = 0f
-                            val activeTrackEnd =
-                                size.width * sliderState.coercedValueAsFraction -
-                                    ThumbTrackGapSize.toPx()
-                            val inactiveTrackStart = activeTrackEnd + ThumbTrackGapSize.toPx() * 2
-                            val inactiveTrackEnd = size.width
-
-                            val activeTrackWidth = activeTrackEnd - activeTrackStart
-                            val inactiveTrackWidth = inactiveTrackEnd - inactiveTrackStart
-
-                            if (
-                                iconSize.toSize().width <
-                                    inactiveTrackWidth - IconPadding.toPx() * 2
-                            ) {
-                                showIconActive = false
-                                trackIcon(
-                                    Offset(inactiveTrackEnd, yOffset),
-                                    inactiveIconColor,
-                                    iconInactiveAlphaAnimatable.value,
-                                )
-                            } else if (
-                                iconSize.toSize().width < activeTrackWidth - IconPadding.toPx() * 2
-                            ) {
-                                showIconActive = true
-                                trackIcon(
-                                    Offset(activeTrackEnd, yOffset),
-                                    activeIconColor,
-                                    iconActiveAlphaAnimatable.value,
-                                )
+                    .sliderPercentage {
+                        (value - valueRange.first).toFloat() / (valueRange.last - valueRange.first)
+                    }
+                    .thenIf(isRestricted) {
+                        Modifier.clickable {
+                            if (restriction is PolicyRestriction.Restricted) {
+                                onRestrictedClick(restriction)
                             }
-                        },
-                trackCornerSize = SliderTrackRoundedCorner,
-                trackInsideCornerSize = 2.dp,
-                drawStopIndicator = null,
-                thumbTrackGapSize = ThumbTrackGapSize,
-                colors = colors,
-            )
-        },
-    )
+                        }
+                    },
+            interactionSource = interactionSource,
+            thumb = {
+                SliderDefaults.Thumb(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
+                    colors = colors,
+                )
+            },
+            track = { sliderState ->
+                var showIconActive by remember { mutableStateOf(true) }
+                val iconActiveAlphaAnimatable = remember {
+                    Animatable(
+                        initialValue = 1f,
+                        typeConverter = Float.VectorConverter,
+                        label = "iconActiveAlpha",
+                    )
+                }
 
-        if (hasAutoBrightness && showAutoBrightness) {
-            Spacer(modifier = Modifier.width(10.dp))
-            drawAutoBrightnessButton(autoMode = autoMode, onIconClick = onIconClick)
+                val iconInactiveAlphaAnimatable = remember {
+                    Animatable(
+                        initialValue = 0f,
+                        typeConverter = Float.VectorConverter,
+                        label = "iconInactiveAlpha",
+                    )
+                }
+
+                LaunchedEffect(iconActiveAlphaAnimatable, iconInactiveAlphaAnimatable, showIconActive) {
+                    if (showIconActive) {
+                        launch { iconActiveAlphaAnimatable.appear() }
+                        launch { iconInactiveAlphaAnimatable.disappear() }
+                    } else {
+                        launch { iconActiveAlphaAnimatable.disappear() }
+                        launch { iconInactiveAlphaAnimatable.appear() }
+                    }
+                }
+
+                SliderDefaults.Track(
+                    sliderState = sliderState,
+                    modifier =
+                        Modifier.motionTestValues {
+                                iconActiveAlphaAnimatable.value exportAs
+                                    BrightnessSliderMotionTestKeys.ActiveIconAlpha
+                                iconInactiveAlphaAnimatable.value exportAs
+                                    BrightnessSliderMotionTestKeys.InactiveIconAlpha
+                            }
+                            .height(dimensions.trackHeight)
+                            .drawWithContent {
+                                drawContent()
+
+                                val yOffset = size.height / 2 - iconSize.toSize().height / 2
+                                val activeTrackStart = 0f
+                                val activeTrackEnd =
+                                    size.width * sliderState.coercedValueAsFraction -
+                                        ThumbTrackGapSize.toPx()
+                                val inactiveTrackStart = activeTrackEnd + ThumbTrackGapSize.toPx() * 2
+                                val inactiveTrackEnd = size.width
+
+                                val activeTrackWidth = activeTrackEnd - activeTrackStart
+                                val inactiveTrackWidth = inactiveTrackEnd - inactiveTrackStart
+
+                                if (
+                                    iconSize.toSize().width <
+                                        inactiveTrackWidth - IconPadding.toPx() * 2
+                                ) {
+                                    showIconActive = false
+                                    trackIcon(
+                                        Offset(inactiveTrackEnd, yOffset),
+                                        inactiveIconColor,
+                                        iconInactiveAlphaAnimatable.value,
+                                    )
+                                } else if (
+                                    iconSize.toSize().width < activeTrackWidth - IconPadding.toPx() * 2
+                                ) {
+                                    showIconActive = true
+                                    trackIcon(
+                                        Offset(activeTrackEnd, yOffset),
+                                        activeIconColor,
+                                        iconActiveAlphaAnimatable.value,
+                                    )
+                                }
+                            },
+                    trackCornerSize = SliderTrackRoundedCorner,
+                    trackInsideCornerSize = 2.dp,
+                    drawStopIndicator = null,
+                    thumbTrackGapSize = ThumbTrackGapSize,
+                    colors = colors,
+                )
+            },
+        )
+
+            if (hasAutoBrightness && showAutoBrightness) {
+                Spacer(modifier = Modifier.width(10.dp))
+                drawAutoBrightnessButton(autoMode = autoMode, onIconClick = onIconClick)
+            }
         }
-    }
 
-    val currentShowToast by rememberUpdatedState(showToast)
-    // Showing the warning toast if the current running app window has controlled the
-    // brightness value.
-    LaunchedEffect(interactionSource, overriddenByAppState) {
-        interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start && overriddenByAppState) {
-                currentShowToast()
+        val currentShowToast by rememberUpdatedState(showToast)
+        // Showing the warning toast if the current running app window has controlled the
+        // brightness value.
+        LaunchedEffect(interactionSource, overriddenByAppState) {
+            interactionSource.interactions.collect { interaction ->
+                if (interaction is DragInteraction.Start && overriddenByAppState) {
+                    currentShowToast()
+                }
             }
         }
     }
@@ -505,131 +530,11 @@ private fun drawAutoBrightnessButton(
 }
 
 @Composable
-private fun NothingSlider(
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    enabled: Boolean,
-    @DrawableRes iconRes: Int,
-    iconDescription: String?,
-    iconEnabled: Boolean,
-    overriddenByAppState: Boolean,
-    contentDescription: String,
-    onValueChange: (Float) -> Unit,
-    onValueChangeFinished: () -> Unit,
-    onIconClick: suspend () -> Unit,
-    interactionSource: MutableInteractionSource,
-    modifier: Modifier = Modifier,
-) {
-    val coroutineScope = rememberCoroutineScope()
-    val totalRange = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
-    val fraction = ((value - valueRange.start) / totalRange).coerceIn(0f, 1f)
-
-    val maxContentWidth = rememberNothingQSMaxContentWidth()
-    val trackColor = colorResource(R.color.nothing_qs_surface)
-    val fillColor = colorResource(R.color.nothing_qs_slider_fill)
-    val sliderHeight = dimensionResource(R.dimen.qs_nothing_brightness_slider_height)
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .wrapContentWidth()
-            .widthIn(max = maxContentWidth)
-            .fillMaxWidth()
-            .height(sliderHeight)
-            .clip(RoundedCornerShape(50))
-            .background(trackColor)
-            .semantics(mergeDescendants = true) {
-                this.text = AnnotatedString(contentDescription)
-            }
-            // The slider haptics only treat a change as made by the user after a drag interaction
-            // started, so report every touch to the interaction source. It is observed on the
-            // initial pass without consuming anything, so taps and drags below still work.
-            .pointerInput(enabled, overriddenByAppState, interactionSource) {
-                if (!enabled || overriddenByAppState) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val start = DragInteraction.Start()
-                    interactionSource.tryEmit(start)
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Final)
-                    } while (event.changes.any { it.pressed })
-                    interactionSource.tryEmit(DragInteraction.Stop(start))
-                }
-            }
-            .pointerInput(enabled, overriddenByAppState, valueRange) {
-                if (!enabled || overriddenByAppState) return@pointerInput
-                detectTapGestures { offset ->
-                    val newFraction = (offset.x / size.width).coerceIn(0f, 1f)
-                    val newValue = valueRange.start + newFraction * totalRange
-                    onValueChange(newValue)
-                    onValueChangeFinished()
-                }
-            }
-            .pointerInput(enabled, overriddenByAppState, valueRange) {
-                if (!enabled || overriddenByAppState) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        val newFraction = (offset.x / size.width).coerceIn(0f, 1f)
-                        val newValue = valueRange.start + newFraction * totalRange
-                        onValueChange(newValue)
-                    },
-                    onHorizontalDrag = { change, _ ->
-                        change.consume()
-                        val newFraction = (change.position.x / size.width).coerceIn(0f, 1f)
-                        val newValue = valueRange.start + newFraction * totalRange
-                        onValueChange(newValue)
-                    },
-                    onDragEnd = { onValueChangeFinished() },
-                    onDragCancel = { onValueChangeFinished() },
-                )
-            }
-    ) {
-        val totalWidth = maxWidth
-        val activeWidth = totalWidth * fraction
-
-        // Active progress fill
-        if (fraction > 0f) {
-            Box(
-                modifier = Modifier
-                    .width(activeWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(50))
-                    .background(fillColor)
-            )
-        }
-
-        // Icon inside on the left
-        val iconTint =
-            if (fraction > 0.12f) colorResource(R.color.nothing_qs_slider_icon_on_fill)
-            else Color.White
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = { 14.dp.roundToPx() })
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(enabled = iconEnabled) {
-                    coroutineScope.launch { onIconClick() }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = iconDescription,
-                tint = iconTint,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-    }
-}
-
-@Composable
 fun BrightnessSliderContainer(
     viewModel: BrightnessSliderViewModel,
     modifier: Modifier = Modifier,
     containerColors: ContainerColors,
     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
-    part: SliderPart = SliderPart.Both,
 ) {
     val gamma = viewModel.currentBrightness.value
     if (gamma == BrightnessSliderViewModel.initialValue.value) { // Ignore initial negative value.
@@ -784,4 +689,203 @@ private suspend fun Animatable<Float, AnimationVector1D>.disappear() =
 object BrightnessSliderMotionTestKeys {
     val ActiveIconAlpha = MotionTestValueKey<Float>("activeIconAlpha")
     val InactiveIconAlpha = MotionTestValueKey<Float>("inactiveIconAlpha")
+}
+
+
+@Composable
+private fun NothingSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    enabled: Boolean,
+    @DrawableRes iconRes: Int,
+    iconDescription: String?,
+    iconEnabled: Boolean,
+    overriddenByAppState: Boolean,
+    contentDescription: String,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    onIconClick: suspend () -> Unit,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val totalRange = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
+    val fraction = ((value - valueRange.start) / totalRange).coerceIn(0f, 1f)
+
+    val maxContentWidth = rememberNothingQSMaxContentWidth()
+    val trackColor = colorResource(R.color.nothing_qs_surface)
+    val fillColor = colorResource(R.color.nothing_qs_slider_fill)
+    val sliderHeight = dimensionResource(R.dimen.qs_nothing_brightness_slider_height)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .wrapContentWidth()
+            .widthIn(max = maxContentWidth)
+            .fillMaxWidth()
+            .height(sliderHeight)
+            .clip(RoundedCornerShape(50))
+            .background(trackColor)
+            .semantics(mergeDescendants = true) {
+                this.text = AnnotatedString(contentDescription)
+            }
+            // The slider haptics only treat a change as made by the user after a drag interaction
+            // started, so report every touch to the interaction source. It is observed on the
+            // initial pass without consuming anything, so taps and drags below still work.
+            .pointerInput(enabled, overriddenByAppState, interactionSource) {
+                if (!enabled || overriddenByAppState) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val start = DragInteraction.Start()
+                    interactionSource.tryEmit(start)
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                    } while (event.changes.any { it.pressed })
+                    interactionSource.tryEmit(DragInteraction.Stop(start))
+                }
+            }
+            .pointerInput(enabled, overriddenByAppState, valueRange) {
+                if (!enabled || overriddenByAppState) return@pointerInput
+                detectTapGestures { offset ->
+                    val newFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                    val newValue = valueRange.start + newFraction * totalRange
+                    onValueChange(newValue)
+                    onValueChangeFinished()
+                }
+            }
+            .pointerInput(enabled, overriddenByAppState, valueRange) {
+                if (!enabled || overriddenByAppState) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val newFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                        val newValue = valueRange.start + newFraction * totalRange
+                        onValueChange(newValue)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val newFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                        val newValue = valueRange.start + newFraction * totalRange
+                        onValueChange(newValue)
+                    },
+                    onDragEnd = { onValueChangeFinished() },
+                    onDragCancel = { onValueChangeFinished() },
+                )
+            }
+    ) {
+        val totalWidth = maxWidth
+        val activeWidth = totalWidth * fraction
+
+        // Active progress fill
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .width(activeWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(fillColor)
+            )
+        }
+
+        // Icon inside on the left
+        val iconTint =
+            if (fraction > 0.12f) colorResource(R.color.nothing_qs_slider_icon_on_fill)
+            else Color.White
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = { 14.dp.roundToPx() })
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(enabled = iconEnabled) {
+                    coroutineScope.launch { onIconClick() }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = iconDescription,
+                tint = iconTint,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+/**
+ * The media volume slider of the Nothing style, drawn like its brightness slider. Mist's
+ * [BrightnessSliderContainer] has no volume part, so the Nothing grid gets this one.
+ */
+@Composable
+fun NothingVolumeSlider(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    val streamType = AudioManager.STREAM_MUSIC
+    val maxVolume =
+        remember(audioManager) {
+            runCatching { audioManager?.getStreamMaxVolume(streamType) }.getOrNull() ?: 100
+        }
+    val minVolume =
+        remember(audioManager) {
+            runCatching { audioManager?.getStreamMinVolume(streamType) }.getOrNull() ?: 0
+        }
+    val safeMax = if (maxVolume > minVolume) maxVolume else minVolume + 1
+    val valueRange = minVolume.toFloat()..safeMax.toFloat()
+
+    var dragging by remember { mutableStateOf(false) }
+    var value by
+        remember(audioManager) {
+            mutableIntStateOf(
+                runCatching { audioManager?.getStreamVolume(streamType) }.getOrNull() ?: minVolume
+            )
+        }
+    val animatedValue by
+        animateFloatAsState(targetValue = value.toFloat(), label = "NothingVolumeSliderValue")
+
+    DisposableEffect(context, audioManager) {
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(c: Context?, intent: Intent?) {
+                    if (
+                        !dragging &&
+                            intent?.action == AudioManager.VOLUME_CHANGED_ACTION &&
+                            intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_TYPE, -1) ==
+                                streamType
+                    ) {
+                        value = intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_VALUE, value)
+                    }
+                }
+            }
+        context.registerReceiver(
+            receiver,
+            IntentFilter(AudioManager.VOLUME_CHANGED_ACTION),
+            Context.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    NothingSlider(
+        value = animatedValue,
+        valueRange = valueRange,
+        enabled = true,
+        iconRes =
+            if (value <= minVolume) R.drawable.ic_volume_media_mute
+            else R.drawable.ic_volume_media,
+        iconDescription = null,
+        iconEnabled = false,
+        overriddenByAppState = false,
+        contentDescription = stringResource(R.string.stream_music),
+        onValueChange = {
+            dragging = true
+            val newValue = it.roundToInt().coerceIn(minVolume, safeMax)
+            if (newValue != value) {
+                value = newValue
+                runCatching { audioManager?.setStreamVolume(streamType, newValue, 0) }
+            }
+        },
+        onValueChangeFinished = { dragging = false },
+        onIconClick = {},
+        interactionSource = interactionSource,
+        modifier = modifier,
+    )
 }

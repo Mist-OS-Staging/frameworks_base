@@ -81,6 +81,9 @@ constructor(
         currentTiles.map { SizedTileImpl(TileViewModel(it.tile, it.spec, it.expandable), it.spec.width()) }
     }
 
+    /** Every current tile in order, for the Nothing style which places tiles on a 2D grid. */
+    val allTileViewModels by derivedStateOf { allCurrentSizedTiles }
+
     val tileViewModels by derivedStateOf {
         allCurrentSizedTiles
             .let { splitInRowsSequence(it, columns).take(rows).toList().flatten() }
